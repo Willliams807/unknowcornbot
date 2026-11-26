@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>UnknowCornbot · Cloudflare</title><link rel="stylesheet" href="/style.css">
+</head>
+<body>
+<main>
+  <header><span class="tag">CLOUDFLARE EDITION · 0.1</span><h1>UnknowCornbot</h1>
+    <p>Webhook 驱动 · 持久化状态 · 自动重试</p></header>
+  <aside>云端第一阶段仅提供 🤡 reaction、文字回复、名单和群设置。Ollama 推理、LoRA 训练及旧桌面版数据尚未迁移。</aside>
+  <section id="login"><h2>管理验证</h2><form id="login-form">
+    <label>ADMIN_TOKEN<input id="token" type="password" autocomplete="off" required minlength="32"></label>
+    <button>进入管理面板</button></form><p class="muted">令牌只留在此页面的内存，刷新后需重新输入。不要填写 Telegram Bot Token。</p></section>
+  <p id="status" role="status"></p>
+  <div id="panel" hidden>
+    <nav><button id="refresh" type="button">刷新状态</button><button id="logout" type="button">退出</button></nav>
+    <section><h2>机器人设置</h2><form id="settings-form">
+      <label>启用群<select id="chat"><option value="">未选择</option></select></label>
+      <label>文字回复冷却（秒）<input id="cooldown" type="number" min="1" max="86400" required></label>
+      <label class="check"><input id="enabled" type="checkbox">启用 🤡 reaction 和文字回复</label>
+      <button>保存设置</button></form><p class="muted">添加机器人后，在群里发送 /chatid，使群出现在列表中。关闭或切换群会取消尚未发出的自动回复；已发起的请求无法撤回。</p></section>
+    <section><h2>🤡 目标名单</h2><p class="muted">在启用群中回复某人的真实消息，发送 /addclown 添加，最多 5 人。</p><ul id="targets"></ul></section>
+    <section><h2>LLM 指定名单（仅存储）</h2><p class="muted">支持 /addllm、/removellm、/listllm，但本版不会生成 AI 回复。</p><ul id="llm-targets"></ul></section>
+    <section><h2>发送队列</h2><p id="summary"></p><div class="table-scroll"><table>
+      <thead><tr><th>ID</th><th>类型</th><th>状态</th><th>尝试</th><th>错误</th><th>操作</th></tr></thead><tbody id="outbox"></tbody>
+    </table></div><p class="muted">仅手动重试单条失败记录。Telegram 不支持发送幂等键，网络确认丢失时重试仍可能重复送达。</p></section>
+  </div>
+</main><script src="/app.js" defer></script>
+</body></html>

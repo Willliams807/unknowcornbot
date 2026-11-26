@@ -1,0 +1,21 @@
+name: Cloudflare checks
+on:
+  push:
+    branches: [main]
+  pull_request:
+permissions:
+  contents: read
+jobs:
+  cloudflare:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - name: Audit repository contents
+        run: node scripts/audit-publish.mjs
+      - name: Unit and integration tests
+        run: node --test cloudflare/test/*.test.js
+      # Deployment is intentionally NOT automatic here. Connect Workers Builds
+      # after choosing the private GitHub repository and setting Worker secrets.

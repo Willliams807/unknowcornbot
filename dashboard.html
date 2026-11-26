@@ -1,0 +1,542 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>UnknowCornbot 控制面板</title>
+  <style>
+    :root { color-scheme: light; font: 15px/1.5 system-ui, "Segoe UI", sans-serif; color: #20252b; background: #f4f6f7; }
+    * { box-sizing: border-box; }
+    body { margin: 0; }
+    header { background: #173b43; color: white; padding: 16px max(20px, calc((100% - 980px) / 2)); display: flex; justify-content: space-between; align-items: center; gap: 12px; }
+    header h1 { font-size: 18px; margin: 0; font-weight: 650; }
+    main { max-width: 980px; margin: 24px auto; padding: 0 20px 40px; }
+    section { background: #fff; border: 1px solid #d9dfe1; border-radius: 6px; padding: 18px; margin: 0 0 16px; }
+    h2 { font-size: 17px; margin: 0 0 14px; }
+    p { margin: 6px 0 12px; color: #59636b; }
+    .row { display: flex; flex-wrap: wrap; gap: 12px; align-items: end; }
+    label { display: grid; gap: 5px; font-weight: 600; }
+    input, select, textarea { font: inherit; min-height: 38px; border: 1px solid #aeb9bd; border-radius: 4px; padding: 6px 9px; background: white; }
+    textarea { width: 100%; min-height: 92px; resize: vertical; }
+    input[type=number] { width: 150px; }
+    input[type=checkbox] { min-height: auto; width: 18px; height: 18px; accent-color: #18705e; }
+    button { font: inherit; min-height: 38px; border: 1px solid #176653; border-radius: 4px; color: white; background: #176653; padding: 6px 12px; cursor: pointer; }
+    button.secondary { background: white; color: #176653; }
+    button.danger { background: #a43535; border-color: #a43535; }
+    button:disabled { opacity: .55; cursor: not-allowed; }
+    .toolbar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; }
+    .status { color: #176653; min-height: 1.5em; }
+    .error { color: #a43535; }
+    .table-wrap { overflow-x: auto; }
+    table { border-collapse: collapse; width: 100%; }
+    th, td { text-align: left; padding: 9px 8px; border-bottom: 1px solid #e5e9ea; white-space: nowrap; }
+    th { color: #4e5a60; font-size: 13px; }
+    .hidden { display: none !important; }
+    .login { max-width: 390px; margin: 12vh auto; }
+    .code { display: grid; grid-template-columns: 72px 1fr; gap: 5px 12px; }
+    code { color: #163d43; font-weight: 700; }
+    .guide-notes { border-top: 1px solid #e5e9ea; margin-top: 16px; padding-top: 8px; }
+    .guide-notes p { margin: 8px 0; }
+    .runtime-panel { margin: 0 0 14px; border: 1px solid #d9dfe1; border-left: 4px solid #18705e; border-radius: 4px; padding: 10px 12px; background: #f8faf9; }
+    .runtime-panel p { margin: 3px 0 0; }
+    .runtime-panel .error { color: #a43535; }
+    .wide { flex: 1 1 300px; }
+    .actions { display: flex; flex-wrap: wrap; gap: 8px; }
+    .pill { display: inline-block; padding: 3px 9px; border-radius: 999px; background: #e6f2ee; color: #176653; font-size: 13px; }
+    .muted { color: #6d777d; }
+    .output { white-space: pre-wrap; overflow-wrap: anywhere; background: #f5f7f7; border: 1px solid #d9dfe1; border-radius: 4px; padding: 10px; min-height: 44px; }
+    @media (max-width: 600px) { main { margin-top: 14px; padding: 0 12px 24px; } section { padding: 14px; } header { padding: 14px 16px; } }
+  </style>
+</head>
+<body>
+  <header><h1>@UnknowCornbot 控制面板</h1><button id="logout" class="secondary hidden">退出</button></header>
+  <main>
+    <section id="login-panel" class="login">
+      <h2>登录</h2>
+      <form id="login-form" class="row">
+        <label style="flex:1">面板密码<input id="password" type="password" autocomplete="current-password" required></label>
+        <button type="submit">登录</button>
+      </form>
+      <p id="login-error" class="error" role="status"></p>
+    </section>
+    <div id="dashboard" class="hidden">
+      <section>
+        <div class="toolbar"><div><h2>运行设置</h2><p>目标消息会直接添加 🤡 reaction；发送式 🤡 回复受冷却限制，冷却期内不排队。</p></div><button id="refresh" class="secondary">刷新</button></div>
+        <div class="row">
+          <label style="min-width:240px;flex:1">目标群聊<select id="active-chat"></select></label>
+          <label>冷却秒数<input id="cooldown" type="number" min="1" max="86400" value="30"></label>
+          <label class="row" style="padding-bottom:8px"><input id="enabled" type="checkbox">启用自动回复</label>
+          <button id="save-settings">保存设置</button>
+        </div>
+        <p id="settings-status" class="status" role="status"></p>
+      </section>
+      <section>
+        <h2>已观测群聊</h2>
+        <p>由 Bot API 入群事件及机器人收到的更新记录；不代表完整历史群列表。</p>
+        <div class="table-wrap"><table><thead><tr><th>群聊</th><th>数字 ID</th><th>类型</th><th>成员状态</th><th>允许发送</th></tr></thead><tbody id="chats"></tbody></table></div>
+      </section>
+      <section>
+        <div class="toolbar"><div><h2>目标人物</h2><p>回复群内用户消息发送 /addclown 添加；最多 5 人。</p></div></div>
+        <div class="table-wrap"><table><thead><tr><th>显示名称</th><th>数字 ID</th><th>操作</th></tr></thead><tbody id="targets"></tbody></table></div>
+      </section>
+      <section>
+        <div class="toolbar"><div><h2>本地 LLM 设置</h2><p>LLM 是额外回复路径，不会替换 🤡 reaction 或冷却式 🤡 文字回复。</p></div><span id="llm-state" class="pill">未启用</span></div>
+        <div class="runtime-panel" aria-live="polite">
+          <strong>实时生成状态：<span id="llm-runtime-state">等待状态</span></strong>
+          <p id="llm-runtime-details">面板登录后每 1.5 秒自动刷新；不会显示消息正文。</p>
+          <p id="llm-runtime-updated" class="muted"></p>
+        </div>
+        <div class="row">
+          <label class="row" style="padding-bottom:8px"><input id="llm-enabled" type="checkbox">启用 LLM 回复</label>
+          <label class="wide">本地 Ollama 地址<input id="llm-endpoint" type="url" placeholder="http://127.0.0.1:11434/api/chat"></label>
+          <label class="wide">模型名称<input id="llm-model" type="text" placeholder="llama3.2:3b"></label>
+          <label>群聊触发方式<select id="llm-trigger">
+            <option value="mention_or_reply">提及机器人或回复机器人</option>
+            <option value="targets_only">仅指定用户</option>
+            <option value="mention_reply_or_targets">提及 / 回复 / 指定用户</option>
+            <option value="all_messages">所有普通消息</option>
+          </select></label>
+          <label>LLM 冷却秒数<input id="llm-cooldown" type="number" min="0" max="86400"></label>
+          <label>最大回复字符<input id="llm-max-chars" type="number" min="20" max="4000"></label>
+          <label class="row" style="padding-bottom:8px"><input id="llm-style-filter" type="checkbox">启用旧版硬编码语气过滤</label>
+        </div>
+        <label style="margin-top:12px">运行时系统提示词（保存后会直接发送给本地 Ollama）<textarea id="llm-system-prompt" maxlength="4000"></textarea></label>
+        <p class="muted">也可编辑 <code>data/llm_system_prompt.txt</code>；直接改文件后需重启 bot，面板保存会同步此文件。</p>
+        <p class="muted">已保存 Prompt 回执：<code id="prompt-receipt">未加载</code></p>
+        <div class="actions" style="margin-top:12px"><button id="save-llm">保存 LLM 设置</button><button id="test-llm" class="secondary">测试本地模型连接</button></div>
+        <p id="llm-status" class="status" role="status"></p>
+        <details><summary>用已保存 Prompt 实际生成一次</summary><p>先点击“保存 LLM 设置”。测试会真实调用 Ollama，并显示本次使用的 Prompt SHA-256 回执。</p><textarea id="prompt-test-input" maxlength="4000" placeholder="输入一条测试消息"></textarea><button id="run-prompt-test" style="margin-top:8px">实际生成</button><pre id="prompt-test-output" class="output">尚未测试</pre></details>
+        <p class="muted">“提及/回复”模式不要求用户在目标名单中；任何群成员都可以通过 @UnknowCornbot 或回复机器人的消息开始对话。短期上下文最多保留最近 4 轮，重启后清空。默认关闭“旧版硬编码语气过滤”，因为它会强制小写、删除部分文字和标点，从而覆盖 Prompt 的效果。</p>
+        <p class="muted"><strong>指定用户模式：</strong>“仅指定用户”只响应下方名单中的数字 Telegram 用户 ID；“提及 / 回复 / 指定用户”会同时保留提及/回复触发，并额外响应名单用户。指定用户 LLM 回复仍遵守这里设置的 LLM 冷却时间，且不会改变 🤡 reaction 或 🤡 文字回复。</p>
+        <div class="guide-notes" style="margin-top:12px">
+          <p><strong>可靠发送：</strong><span id="outbox-state">检测中</span></p>
+          <p class="muted">LLM 回复会先写入 SQLite，再由后台发送。断网、超时或 Telegram 限流时会自动重试，重启后继续。Telegram 没有幂等发送键，因此超时后重试极少数情况下可能产生重复消息。</p>
+          <button id="retry-failed-outbox" class="secondary">重新尝试永久失败项</button>
+          <p id="outbox-action-status" class="status" role="status"></p>
+          <div class="table-wrap"><table><thead><tr><th>ID</th><th>状态</th><th>尝试</th><th>错误</th><th>更新时间</th></tr></thead><tbody id="outbox-recent"></tbody></table></div>
+        </div>
+      </section>
+      <section>
+        <div class="toolbar"><div><h2>LLM 指定用户</h2><p>这份名单独立于“目标人物”（🤡 名单），同一用户可以同时出现在两份名单中。Telegram 无法从显示名称可靠推断数字 ID，因此必须在群里回复目标用户的真实消息后发送 <code>/addllm</code>。</p></div><span id="llm-target-count" class="pill">0 人</span></div>
+        <div class="table-wrap"><table><thead><tr><th>显示名称</th><th>数字 ID</th><th>操作</th></tr></thead><tbody id="llm-targets"></tbody></table></div>
+        <p id="llm-target-status" class="status" role="status"></p>
+        <p class="muted">移除只会取消 LLM 指定用户触发，不会移除 🤡 目标名单。匿名管理员、频道身份、机器人或 Bot API 无法识别发送者的消息不能加入名单。</p>
+      </section>
+      <section>
+        <div class="toolbar"><div><h2>训练任务</h2><p>从“已选样本”创建不可变快照，同时冻结当前 Prompt 和 LoRA 参数。</p></div><span id="job-count" class="pill">0 个任务</span></div>
+        <div class="row">
+          <label class="wide">任务名称<input id="job-name" type="text" maxlength="100" placeholder="例如：unk-v1 数据快照"></label>
+          <label class="wide">Hugging Face 基础模型<input id="job-base-model" type="text" maxlength="200" value="meta-llama/Llama-3.2-3B-Instruct"></label>
+          <label>输出模型名<input id="job-output-model" type="text" maxlength="100" value="unknowcornbot-lora"></label>
+          <label>Epochs<input id="job-epochs" type="number" min="1" max="20" value="3"></label>
+          <label>学习率<input id="job-learning-rate" type="number" min="0.000001" max="0.01" step="0.000001" value="0.0002"></label>
+          <label>Batch size<input id="job-batch-size" type="number" min="1" max="64" value="1"></label>
+          <label>最大序列长度<input id="job-max-length" type="number" min="64" max="4096" value="512"></label>
+          <label>LoRA r<select id="job-lora-r"><option>4</option><option selected>8</option><option>16</option><option>32</option><option>64</option></select></label>
+          <label>LoRA alpha<input id="job-lora-alpha" type="number" min="4" max="256" value="16"></label>
+        </div>
+        <div class="actions" style="margin-top:12px"><button id="create-training-job">创建训练任务快照</button></div>
+        <p id="job-status" class="status" role="status"></p>
+        <p class="muted">“prepared”只表示快照已冻结。安装独立训练环境后，可在这里启动真实 PEFT LoRA 训练；只有 adapter 文件成功落盘后才会显示 completed。</p>
+        <div class="table-wrap"><table><thead><tr><th>ID</th><th>名称</th><th>状态</th><th>样本</th><th>基础模型</th><th>Prompt 回执</th><th>操作</th></tr></thead><tbody id="training-jobs"></tbody></table></div>
+        <pre id="training-log" class="code" style="white-space:pre-wrap;max-height:260px;overflow:auto">选择“查看状态”后在这里显示最近训练日志。</pre>
+      </section>
+      <section>
+        <div class="toolbar"><div><h2>训练样本中心</h2><p>查看 SQLite 中的样本，勾选用于训练的样本；最新的 2 条已选样本也会作为小模型的实时示例。</p></div><span id="sample-count" class="pill">0 条</span></div>
+        <input id="sample-id" type="hidden">
+        <div class="row">
+          <label class="wide">用户输入<textarea id="sample-user" maxlength="4000" placeholder="例如：今天又输了。"></textarea></label>
+          <label class="wide">理想回复<textarea id="sample-assistant" maxlength="4000" placeholder="例如：看来胜利正在绕远路。"></textarea></label>
+        </div>
+        <div class="actions" style="margin-top:12px"><button id="save-sample">添加样本</button><button id="cancel-edit" class="secondary hidden">取消编辑</button><button id="select-all-samples" class="secondary">全选</button><button id="select-no-samples" class="secondary">全不选</button><button id="save-sample-selection">保存样本选择</button><button id="export-selected-samples" class="secondary">导出已选 JSONL</button><button id="export-all-samples" class="secondary">导出全部 JSONL</button></div>
+        <p id="sample-status" class="status" role="status"></p>
+        <div class="table-wrap"><table><thead><tr><th>用于导出</th><th>ID</th><th>用户输入</th><th>理想回复</th><th>操作</th></tr></thead><tbody id="samples"></tbody></table></div>
+        <details style="margin-top:16px"><summary>批量导入 JSONL</summary><p>每行可使用面板导出的 messages 格式，也可使用 user_text / assistant_text 字段。</p><textarea id="import-jsonl" placeholder='{"user_text":"你好","assistant_text":"你好呀"}'></textarea><button id="import-samples" style="margin-top:8px">导入</button></details>
+        <div class="guide-notes"><p><strong>训练运行时：</strong><span id="training-runtime">检测中</span></p><p class="muted">样本勾选会保存到本地 SQLite。训练使用独立 Python 环境，不会阻塞或污染机器人运行依赖；导出文件和 prepared 快照都不等于已训练模型。</p></div>
+      </section>
+      <section>
+        <div class="toolbar"><div><h2>SQLite 数据库视图</h2><p>只读查看当前本地数据库；不显示 .env、Bot Token 或面板密码。</p></div><span id="database-path" class="pill">未加载</span></div>
+        <div id="database-tables"></div>
+      </section>
+      <section>
+        <h2>Telegram 命令与操作说明</h2>
+        <p>命令必须在当前启用群中使用；只有配置的管理员可以修改或查看目标名单。命令回复保持为数字码，具体含义见下方。</p>
+        <div class="table-wrap"><table><thead><tr><th>命令</th><th>用法</th><th>作用</th><th>返回</th></tr></thead><tbody id="commands"></tbody></table></div>
+        <div class="guide-notes">
+          <p><strong>自动行为：</strong>目标用户发送普通文字、图片、贴纸等消息时，机器人会给原消息添加 🤡 reaction。reaction 每条消息都尝试，不受冷却限制。</p>
+          <p><strong>文字回复：</strong>机器人另外发送一条 🤡 回复；同一群共享冷却，默认 30 秒，冷却期间消息不排队。</p>
+          <p><strong>添加目标：</strong>必须回复目标用户的真实消息。匿名管理员、频道消息、机器人消息或没有发送者信息的消息无法添加。</p>
+          <p><strong>常见前置条件：</strong>机器人必须仍在启用群中；BotFather 的隐私模式应设为 Disable，修改后需要重新加入群。</p>
+        </div>
+      </section>
+      <section><h2>Telegram 命令码表</h2><div id="codes" class="code"></div></section>
+    </div>
+  </main>
+  <script>
+    let csrfToken = "";
+    let runtimePollTimer = null;
+    let runtimePollBusy = false;
+    const byId = (id) => document.getElementById(id);
+    const api = async (path, options = {}) => {
+      const headers = { ...(options.headers || {}) };
+      if (options.method && options.method !== "GET") headers["X-CSRF-Token"] = csrfToken;
+      if (options.body) headers["Content-Type"] = "application/json";
+      const response = await fetch(path, { credentials: "same-origin", ...options, headers });
+      const body = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(body.error || `HTTP ${response.status}`);
+      return body;
+    };
+    const setLogin = (loggedIn) => {
+      byId("login-panel").classList.toggle("hidden", loggedIn);
+      byId("dashboard").classList.toggle("hidden", !loggedIn);
+      byId("logout").classList.toggle("hidden", !loggedIn);
+      if (loggedIn) startRuntimePolling(); else stopRuntimePolling();
+    };
+    const runtimeLabels = {
+      idle: "等待触发",
+      cooldown: "冷却中",
+      generating: "正在生成",
+      queued: "已生成，等待可靠发送",
+      succeeded: "最近生成成功",
+      failed: "最近生成失败",
+      skipped: "最近一次已跳过"
+    };
+    const runtimeDetails = {
+      ollama_generation: "调用本地 Ollama 时失败",
+      telegram_send: "模型已生成，但发送到 Telegram 时失败",
+      outbox_enqueue: "写入可靠发送队列时失败",
+      reliable_delivery_queue: "内容已持久化，后台正在发送或等待重试",
+      model_returned_empty_reply: "模型返回空内容",
+      output_filter_returned_no_reply: "输出过滤后没有可发送内容"
+    };
+    const trainingReasonLabels = {
+      training_python_not_found: "未找到独立训练 Python；请先运行 SETUP_TRAINING.bat",
+      training_dependencies_missing: "训练依赖未安装完整；请重新运行 SETUP_TRAINING.bat",
+      cuda_unavailable: "训练环境未检测到 CUDA GPU",
+      training_worker_missing: "训练 worker 缺失，请重新构建或解压完整程序",
+      training_worker_exited_without_status: "训练进程提前退出，详情请查看日志"
+    };
+    const renderLlmRuntime = (runtime = {}) => {
+      let label = runtimeLabels[runtime.status] || "未知状态";
+      const remaining = Math.max(0, Math.ceil(Number(runtime.cooldown_remaining || 0)));
+      if (runtime.status === "cooldown") label = remaining ? `冷却中（约 ${remaining} 秒）` : "冷却已结束，等待新消息";
+      byId("llm-runtime-state").textContent = label;
+      const fields = [];
+      if (runtime.chat_id !== null && runtime.chat_id !== undefined) fields.push(`群 ${runtime.chat_id}`);
+      if (runtime.user_id !== null && runtime.user_id !== undefined) fields.push(`用户 ${runtime.user_id}`);
+      if (runtime.error_type) fields.push(`错误类型 ${runtime.error_type}`);
+      if (runtime.detail && !/^\d+s_remaining$/.test(runtime.detail)) fields.push(runtimeDetails[runtime.detail] || runtime.detail);
+      byId("llm-runtime-details").textContent = fields.join(" · ") || "尚未记录生成任务；等待符合触发条件的群消息";
+      byId("llm-runtime-details").className = runtime.status === "failed" ? "error" : "";
+      byId("llm-runtime-updated").textContent = runtime.updated_at
+        ? `最后变化：${new Date(Number(runtime.updated_at) * 1000).toLocaleString()}`
+        : "";
+    };
+    async function refreshLlmRuntime() {
+      if (runtimePollBusy || byId("dashboard").classList.contains("hidden")) return;
+      runtimePollBusy = true;
+      try { renderLlmRuntime(await api("/api/llm/runtime")); }
+      catch (error) { if (error.message === "unauthorized") setLogin(false); }
+      finally { runtimePollBusy = false; }
+    }
+    function startRuntimePolling() {
+      if (!runtimePollTimer) runtimePollTimer = setInterval(refreshLlmRuntime, 1500);
+    }
+    function stopRuntimePolling() {
+      if (runtimePollTimer) clearInterval(runtimePollTimer);
+      runtimePollTimer = null;
+      runtimePollBusy = false;
+    }
+    const cell = (row, value) => { const td = document.createElement("td"); td.textContent = value ?? "-"; row.appendChild(td); return td; };
+    const compactValue = (value) => {
+      if (value === null || value === undefined) return "-";
+      const text = String(value);
+      return text.length > 220 ? `${text.slice(0, 220)}...` : text;
+    };
+    async function refresh() {
+      const data = await api("/api/state");
+      csrfToken = data.csrf_token;
+      const settings = data.settings;
+      byId("active-chat").replaceChildren();
+      const none = document.createElement("option"); none.value = ""; none.textContent = "未启用"; byId("active-chat").appendChild(none);
+      for (const chat of data.chats) {
+        const option = document.createElement("option"); option.value = chat.chat_id;
+        option.textContent = `${chat.title} (${chat.chat_id}) · ${chat.member_status}`;
+        option.disabled = ["left", "kicked"].includes(chat.member_status);
+        byId("active-chat").appendChild(option);
+      }
+      byId("active-chat").value = settings.active_chat_id ?? "";
+      byId("cooldown").value = settings.cooldown_seconds;
+      byId("enabled").checked = settings.auto_reply_enabled;
+      const llm = data.llm;
+      renderLlmRuntime(data.llm_runtime);
+      byId("llm-enabled").checked = llm.enabled;
+      byId("llm-endpoint").value = llm.endpoint;
+      byId("llm-model").value = llm.model;
+      byId("llm-trigger").value = llm.trigger_mode;
+      byId("llm-cooldown").value = llm.cooldown_seconds;
+      byId("llm-max-chars").value = llm.max_chars;
+      byId("llm-style-filter").checked = Boolean(llm.style_filter_enabled);
+      byId("llm-system-prompt").value = llm.system_prompt;
+      byId("prompt-receipt").textContent = `${llm.prompt_receipt.sha256.slice(0, 16)}… / ${llm.prompt_receipt.length} chars`;
+      byId("llm-state").textContent = llm.enabled ? "已启用" : "未启用";
+      const outbox = data.outbox_summary || {};
+      const waiting = Number(outbox.pending || 0) + Number(outbox.sending || 0) + Number(outbox.retry_wait || 0);
+      byId("outbox-state").textContent = `待发送 ${waiting} · 自动重试 ${Number(outbox.retry_wait || 0)} · 永久失败 ${Number(outbox.failed || 0)} · 已发送 ${Number(outbox.sent || 0)}`;
+      byId("retry-failed-outbox").disabled = !Number(outbox.failed || 0);
+      byId("outbox-recent").replaceChildren();
+      for (const item of outbox.recent || []) {
+        const row = document.createElement("tr");
+        cell(row, item.id); cell(row, item.status); cell(row, item.attempts);
+        cell(row, item.last_error_type || "-");
+        cell(row, item.updated_at ? new Date(Number(item.updated_at) * 1000).toLocaleString() : "-");
+        byId("outbox-recent").appendChild(row);
+      }
+      byId("chats").replaceChildren();
+      for (const chat of data.chats) {
+        const row = document.createElement("tr");
+        cell(row, chat.title); cell(row, chat.chat_id); cell(row, chat.chat_type);
+        cell(row, chat.member_status); cell(row, chat.can_send_messages === null ? "未知" : chat.can_send_messages ? "是" : "否");
+        byId("chats").appendChild(row);
+      }
+      byId("targets").replaceChildren();
+      for (const target of data.targets) {
+        const row = document.createElement("tr"); cell(row, target.display_name); cell(row, target.user_id);
+        const action = cell(row, ""); const button = document.createElement("button"); button.textContent = "移除"; button.className = "danger";
+        button.addEventListener("click", async () => { if (confirm(`移除 ${target.display_name}？`)) { await api(`/api/targets/${target.user_id}/remove`, { method: "POST" }); await refresh(); } });
+        action.appendChild(button); byId("targets").appendChild(row);
+      }
+      const llmTargets = data.llm_targets || [];
+      byId("llm-target-count").textContent = `${llmTargets.length} 人`;
+      byId("llm-targets").replaceChildren();
+      for (const target of llmTargets) {
+        const row = document.createElement("tr");
+        cell(row, target.display_name); cell(row, target.user_id);
+        const action = cell(row, "");
+        const button = document.createElement("button");
+        button.textContent = "移除";
+        button.className = "danger";
+        button.addEventListener("click", async () => {
+          if (!confirm(`从 LLM 指定用户名单移除 ${target.display_name}？`)) return;
+          byId("llm-target-status").textContent = "正在移除…";
+          try {
+            await api(`/api/llm-targets/${target.user_id}/remove`, { method: "POST" });
+            byId("llm-target-status").textContent = "LLM 指定用户已移除。";
+            byId("llm-target-status").className = "status";
+            await refresh();
+          } catch (error) {
+            byId("llm-target-status").textContent = error.message === "not_found" ? "该用户已不在名单中。" : "移除失败，请刷新后重试。";
+            byId("llm-target-status").className = "error";
+          }
+        });
+        action.appendChild(button);
+        byId("llm-targets").appendChild(row);
+      }
+      const samples = data.training_samples || [];
+      const selectedCount = samples.filter((sample) => sample.selected_for_training).length;
+      byId("sample-count").textContent = `${selectedCount} 已选 / ${samples.length} 条`;
+      const trainingRuntime = data.training_runtime || {};
+      byId("training-runtime").textContent = trainingRuntime.available
+        ? `可训练 · ${trainingRuntime.device || (trainingRuntime.allow_cpu ? "CPU（已明确允许）" : "CUDA GPU")} · ${trainingRuntime.quantization || "none"} 量化 · ${selectedCount} 条已选`
+        : `${trainingReasonLabels[trainingRuntime.reason] || "训练环境尚未就绪"}；${selectedCount} 条已选 / ${samples.length} 条`;
+      byId("samples").replaceChildren();
+      for (const sample of samples) {
+        const row = document.createElement("tr");
+        const selection = cell(row, "");
+        const checkbox = document.createElement("input");
+        checkbox.type = "checkbox";
+        checkbox.className = "sample-selection";
+        checkbox.value = sample.id;
+        checkbox.checked = Boolean(sample.selected_for_training);
+        checkbox.setAttribute("aria-label", `选择样本 ${sample.id}`);
+        selection.appendChild(checkbox);
+        cell(row, sample.id); cell(row, sample.user_text); cell(row, sample.assistant_text);
+        const action = cell(row, ""); const edit = document.createElement("button"); edit.textContent = "编辑"; edit.className = "secondary";
+        edit.addEventListener("click", () => { byId("sample-id").value = sample.id; byId("sample-user").value = sample.user_text; byId("sample-assistant").value = sample.assistant_text; byId("save-sample").textContent = "保存修改"; byId("cancel-edit").classList.remove("hidden"); byId("sample-user").focus(); });
+        const remove = document.createElement("button"); remove.textContent = "删除"; remove.className = "danger"; remove.style.marginLeft = "6px";
+        remove.addEventListener("click", async () => { if (confirm(`删除训练样本 #${sample.id}？`)) { await api(`/api/training-samples/${sample.id}`, { method: "DELETE" }); await refresh(); } });
+        action.append(edit, remove); byId("samples").appendChild(row);
+      }
+      const jobs = data.training_jobs || [];
+      byId("job-count").textContent = `${jobs.length} 个任务`;
+      byId("training-jobs").replaceChildren();
+      for (const job of jobs) {
+        const row = document.createElement("tr");
+        cell(row, job.id); cell(row, job.name); cell(row, job.status); cell(row, job.sample_count); cell(row, job.base_model);
+        cell(row, `${job.prompt_sha256.slice(0, 12)}… / ${job.prompt_length} chars`);
+        const action = cell(row, "");
+        const active = ["queued", "running"].includes(job.status);
+        const start = document.createElement("button"); start.textContent = job.status === "prepared" ? "开始训练" : "重新训练";
+        start.disabled = active;
+        start.addEventListener("click", async () => {
+          if (!confirm(`确认启动训练任务 #${job.id}？训练会占用大量 GPU 显存和磁盘空间。`)) return;
+          byId("job-status").textContent = "正在执行训练环境预检并启动…";
+          try {
+            const result = await api(`/api/training-jobs/${job.id}/start`, { method: "POST" });
+            byId("job-status").textContent = result.status === "blocked"
+              ? `无法启动：${trainingReasonLabels[result.reason] || result.reason}`
+              : `训练任务 #${job.id} 已启动，状态：${result.status}`;
+            await refresh();
+          } catch (error) {
+            byId("job-status").textContent = error.message === "training_job_already_running" ? "该任务已在运行。" : "启动失败，请检查训练环境和日志。";
+          }
+        });
+        const status = document.createElement("button"); status.textContent = "查看状态"; status.className = "secondary"; status.style.marginLeft = "6px";
+        status.addEventListener("click", async () => {
+          try {
+            const result = await api(`/api/training-jobs/${job.id}/status`);
+            const details = [`任务 #${job.id} · ${result.status}`, result.phase ? `阶段：${result.phase}` : "", result.reason ? `原因：${trainingReasonLabels[result.reason] || result.reason}` : "", result.error_type ? `错误类型：${result.error_type}` : "", result.log_tail || "暂无日志输出"].filter(Boolean);
+            byId("training-log").textContent = details.join("\n");
+          } catch (_) { byId("training-log").textContent = "读取训练状态失败。"; }
+        });
+        const download = document.createElement("button"); download.textContent = "下载训练包"; download.className = "secondary";
+        download.style.marginLeft = "6px";
+        download.addEventListener("click", () => { window.location.href = `/api/training-jobs/${job.id}/bundle`; });
+        const remove = document.createElement("button"); remove.textContent = "删除"; remove.className = "danger"; remove.style.marginLeft = "6px";
+        remove.disabled = active;
+        remove.addEventListener("click", async () => { if (confirm(`删除训练任务 #${job.id}？磁盘上的历史训练产物会保留。`)) { await api(`/api/training-jobs/${job.id}`, { method: "DELETE" }); await refresh(); } });
+        action.append(start, status, download, remove); byId("training-jobs").appendChild(row);
+      }
+      byId("commands").replaceChildren();
+      for (const command of data.commands || []) {
+        const row = document.createElement("tr");
+        cell(row, command.command); cell(row, command.usage); cell(row, command.description); cell(row, command.result);
+        byId("commands").appendChild(row);
+      }
+      byId("database-path").textContent = data.database?.path || "未加载";
+      byId("database-tables").replaceChildren();
+      for (const table of data.database?.tables || []) {
+        const details = document.createElement("details");
+        details.style.marginTop = "12px";
+        const summary = document.createElement("summary");
+        summary.textContent = `${table.name} (${table.rows.length} rows shown)`;
+        details.appendChild(summary);
+        const wrap = document.createElement("div");
+        wrap.className = "table-wrap";
+        const tableNode = document.createElement("table");
+        const thead = document.createElement("thead");
+        const headerRow = document.createElement("tr");
+        for (const column of table.columns) cell(headerRow, column);
+        thead.appendChild(headerRow);
+        const tbody = document.createElement("tbody");
+        for (const record of table.rows) {
+          const row = document.createElement("tr");
+          for (const column of table.columns) cell(row, compactValue(record[column]));
+          tbody.appendChild(row);
+        }
+        tableNode.append(thead, tbody);
+        wrap.appendChild(tableNode);
+        details.appendChild(wrap);
+        byId("database-tables").appendChild(details);
+      }
+      byId("codes").replaceChildren();
+      for (const [code, meaning] of Object.entries(data.codes).sort((a,b) => Number(a[0])-Number(b[0]))) {
+        const codeNode = document.createElement("code"); codeNode.textContent = code;
+        const meaningNode = document.createElement("span"); meaningNode.textContent = meaning;
+        byId("codes").append(codeNode, meaningNode);
+      }
+    }
+    byId("login-form").addEventListener("submit", async (event) => {
+      event.preventDefault(); byId("login-error").textContent = "";
+      try { const result = await api("/api/login", { method: "POST", body: JSON.stringify({ password: byId("password").value }) }); csrfToken = result.csrf_token; setLogin(true); await refresh(); }
+      catch (_) { byId("login-error").textContent = "登录失败或面板尚未配置。"; }
+    });
+    byId("save-settings").addEventListener("click", async () => {
+      byId("settings-status").textContent = "";
+      try { await api("/api/settings", { method: "POST", body: JSON.stringify({ active_chat_id: byId("active-chat").value || null, auto_reply_enabled: byId("enabled").checked, cooldown_seconds: Number(byId("cooldown").value) }) }); byId("settings-status").textContent = "设置已保存。"; }
+      catch (_) { byId("settings-status").textContent = "保存失败，请检查群聊状态和冷却范围。"; byId("settings-status").className = "error"; }
+    });
+    byId("save-llm").addEventListener("click", async () => {
+      byId("llm-status").textContent = "";
+      try { await api("/api/llm/settings", { method: "POST", body: JSON.stringify({ enabled: byId("llm-enabled").checked, endpoint: byId("llm-endpoint").value, model: byId("llm-model").value, trigger_mode: byId("llm-trigger").value, system_prompt: byId("llm-system-prompt").value, cooldown_seconds: Number(byId("llm-cooldown").value), max_chars: Number(byId("llm-max-chars").value), style_filter_enabled: byId("llm-style-filter").checked }) }); byId("llm-status").textContent = "LLM 设置已保存；Prompt 回执已更新。"; await refresh(); }
+      catch (_) { byId("llm-status").textContent = "保存失败：仅允许本机 Ollama 地址，并请检查字段范围。"; }
+    });
+    byId("test-llm").addEventListener("click", async () => {
+      byId("llm-status").textContent = "正在检测…";
+      try { const result = await api("/api/llm/test", { method: "POST" }); byId("llm-status").textContent = result.ok ? "本地模型服务连接成功。" : "无法连接本地模型服务。"; }
+      catch (_) { byId("llm-status").textContent = "模型服务检测失败。"; }
+    });
+    byId("retry-failed-outbox").addEventListener("click", async () => {
+      byId("outbox-action-status").textContent = "正在重新加入发送队列…";
+      try {
+        const result = await api("/api/outbox/retry-failed", { method: "POST" });
+        byId("outbox-action-status").textContent = `已重新排队 ${result.retried} 条。`;
+        await refresh();
+      } catch (_) {
+        byId("outbox-action-status").textContent = "重试失败，请刷新面板后再试。";
+      }
+    });
+    byId("run-prompt-test").addEventListener("click", async () => {
+      byId("prompt-test-output").textContent = "正在使用已保存 Prompt 调用 Ollama…";
+      try {
+        const result = await api("/api/llm/prompt-test", { method: "POST", body: JSON.stringify({ message: byId("prompt-test-input").value }) });
+        byId("prompt-test-output").textContent = `model: ${result.model}\nprompt sha256: ${result.prompt_receipt.sha256}\nprompt length: ${result.prompt_receipt.length}\nlive examples: ${result.example_count}\nlegacy style filter: ${result.style_filter_enabled}\n\nraw:\n${result.raw_reply}\n\ntelegram final:\n${result.final_replies.join("\n--- next message ---\n")}`;
+      } catch (error) { byId("prompt-test-output").textContent = `实际生成失败：${error.message}`; }
+    });
+    const clearSampleForm = () => { byId("sample-id").value = ""; byId("sample-user").value = ""; byId("sample-assistant").value = ""; byId("save-sample").textContent = "添加样本"; byId("cancel-edit").classList.add("hidden"); };
+    byId("cancel-edit").addEventListener("click", clearSampleForm);
+    byId("save-sample").addEventListener("click", async () => {
+      const id = byId("sample-id").value; byId("sample-status").textContent = "";
+      try { await api(id ? `/api/training-samples/${id}` : "/api/training-samples", { method: id ? "PUT" : "POST", body: JSON.stringify({ user_text: byId("sample-user").value, assistant_text: byId("sample-assistant").value }) }); clearSampleForm(); byId("sample-status").textContent = id ? "样本已更新。" : "样本已添加。"; await refresh(); }
+      catch (_) { byId("sample-status").textContent = "保存失败：输入和回复不能为空，且各不超过 4000 字。"; }
+    });
+    const selectedSampleIds = () => [...document.querySelectorAll(".sample-selection:checked")].map((input) => Number(input.value));
+    byId("select-all-samples").addEventListener("click", () => document.querySelectorAll(".sample-selection").forEach((input) => { input.checked = true; }));
+    byId("select-no-samples").addEventListener("click", () => document.querySelectorAll(".sample-selection").forEach((input) => { input.checked = false; }));
+    byId("save-sample-selection").addEventListener("click", async () => {
+      try {
+        const result = await api("/api/training-samples/selection", { method: "POST", body: JSON.stringify({ sample_ids: selectedSampleIds() }) });
+        byId("sample-status").textContent = `已保存 ${result.selected_count} 条样本选择。`;
+        await refresh();
+      } catch (_) { byId("sample-status").textContent = "保存选择失败，请刷新后重试。"; }
+    });
+    async function exportSamples(selectedOnly) {
+      byId("sample-status").textContent = "";
+      try {
+        const path = selectedOnly ? "/api/training-samples/export?selected=true" : "/api/training-samples/export";
+        const response = await fetch(path, { credentials: "same-origin" });
+        if (!response.ok) {
+          const body = await response.json().catch(() => ({}));
+          throw new Error(body.error || `HTTP ${response.status}`);
+        }
+        const blob = await response.blob();
+        const url = URL.createObjectURL(blob);
+        const link = document.createElement("a");
+        link.href = url;
+        link.download = selectedOnly ? "selected-training-samples.jsonl" : "training-samples.jsonl";
+        link.click();
+        URL.revokeObjectURL(url);
+        byId("sample-status").textContent = "JSONL 已导出；这只是训练数据，不代表模型已微调。";
+      } catch (error) {
+        byId("sample-status").textContent = error.message === "no_selected_samples" ? "请先选择至少一条样本并保存。" : "导出失败，请先登录并检查样本选择。";
+      }
+    }
+    byId("export-selected-samples").addEventListener("click", () => exportSamples(true));
+    byId("export-all-samples").addEventListener("click", () => exportSamples(false));
+    byId("import-samples").addEventListener("click", async () => {
+      try { const result = await api("/api/training-samples/import", { method: "POST", body: JSON.stringify({ jsonl: byId("import-jsonl").value }) }); byId("import-jsonl").value = ""; byId("sample-status").textContent = `已导入 ${result.imported} 条样本。`; await refresh(); }
+      catch (_) { byId("sample-status").textContent = "导入失败：请检查 JSONL 是否每行一个有效对象。"; }
+    });
+    byId("create-training-job").addEventListener("click", async () => {
+      byId("job-status").textContent = "";
+      try {
+        const result = await api("/api/training-jobs", { method: "POST", body: JSON.stringify({
+          name: byId("job-name").value,
+          base_model: byId("job-base-model").value,
+          output_model: byId("job-output-model").value,
+          config: {
+            epochs: Number(byId("job-epochs").value), learning_rate: Number(byId("job-learning-rate").value),
+            batch_size: Number(byId("job-batch-size").value), max_length: Number(byId("job-max-length").value),
+            lora_r: Number(byId("job-lora-r").value), lora_alpha: Number(byId("job-lora-alpha").value)
+          }
+        }) });
+        byId("job-status").textContent = `训练任务 #${result.id} 已创建；已冻结当前选中样本和 Prompt。`;
+        await refresh();
+      } catch (_) { byId("job-status").textContent = "创建失败：请先添加样本、勾选并保存样本选择，再检查任务参数。"; }
+    });
+    byId("refresh").addEventListener("click", () => refresh().catch(() => setLogin(false)));
+    byId("logout").addEventListener("click", async () => { try { await api("/api/logout", { method: "POST" }); } finally { csrfToken = ""; setLogin(false); } });
+    (async () => { try { await refresh(); setLogin(true); } catch (_) { setLogin(false); } })();
+  </script>
+</body>
+</html>
